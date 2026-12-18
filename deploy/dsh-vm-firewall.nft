@@ -1,0 +1,35 @@
+#!/usr/sbin/nft -f
+# /etc/dsh-gateway/dsh-vm-firewall.nft -- loaded by dsh-vm-firewall.service
+# Fences in the KVM guest "dsh-vm" (bridge virbr-dsh, 10.77.0.0/24).
+# The guest may open connections to the public internet and nothing else:
+# not to this host (nginx, sshd, the other sites' ports), not to the Docker
+# networks, not to any private range. Only this host may open connections
+# to the guest (nginx -> :3080, ssh for administration).
+# Own table with drop rules only, so Docker's and libvirt's rules stay untouched.
+
+# The host's internet-facing interface. Adjust to your machine (ip route get 1.1.1.1).
+define UPLINK = "eth0"
+
+table inet dsh_vm
+delete table inet dsh_vm
+
+table inet dsh_vm {
+    chain input {
+        type filter hook input priority -10; policy accept;
+        iifname "virbr-dsh" ct state established,related accept
+        iifname "virbr-dsh" drop
+    }
+
+    chain forward {
+        type filter hook forward priority -10; policy accept;
+
+        # guest -> elsewhere: IPv4 to the internet uplink only
+        iifname "virbr-dsh" meta nfproto ipv6 drop
+        iifname "virbr-dsh" oifname != $UPLINK drop
+        iifname "virbr-dsh" ip daddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10, 127.0.0.0/8, 224.0.0.0/3 } drop
+
+        # elsewhere -> guest: replies only (Docker containers cannot reach it)
+        oifname "virbr-dsh" ct state established,related accept
+        oifname "virbr-dsh" drop
+    }
+}

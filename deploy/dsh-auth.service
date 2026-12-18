@@ -1,0 +1,30 @@
+# /etc/systemd/system/dsh-auth.service
+[Unit]
+Description=Login gateway for dsh.example.com (nginx auth_request)
+After=network.target
+
+[Service]
+User=dsh-auth
+Group=dsh-auth
+StateDirectory=dsh-auth
+StateDirectoryMode=0700
+Environment=PORT=3440
+Environment=PUBLIC_ORIGIN=https://dsh.example.com
+ExecStart=/usr/bin/node /opt/dsh-auth/server.js
+Restart=always
+RestartSec=2
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+# Node's JIT needs writable+executable memory, so no MemoryDenyWriteExecute.
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,9 @@
+{
+  "name": "dsh-vm-gateway",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Login gateway and KVM isolation for a self-hosted AI coding agent web UI",
+  "license": "MIT",
+  "engines": { "node": ">=22" },
+  "scripts": { "test": "node --test test/" }
+}

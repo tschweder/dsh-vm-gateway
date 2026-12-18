@@ -1,0 +1,15 @@
+# /etc/systemd/system/dsh-vm-firewall.service
+[Unit]
+Description=Network fence for the dsh-vm VM (nft table inet dsh_vm)
+Before=libvirtd.service libvirt-guests.service
+Wants=network-pre.target
+After=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/dsh-gateway/dsh-vm-firewall.nft
+ExecStop=/usr/sbin/nft delete table inet dsh_vm
+
+[Install]
+WantedBy=multi-user.target

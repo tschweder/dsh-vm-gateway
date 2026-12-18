@@ -1,0 +1,28 @@
+#cloud-config
+# First boot of the dsh-vm VM. __SSH_PUBKEY__ is replaced by create-vm.sh.
+hostname: dsh-vm
+manage_etc_hosts: true
+ssh_pwauth: false
+users:
+  - name: dsh
+    gecos: DeepSeek Harness
+    shell: /bin/bash
+    # The VM is the sandbox: the harness may install whatever it needs inside it.
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    lock_passwd: true
+    ssh_authorized_keys:
+      - __SSH_PUBKEY__
+package_update: true
+package_upgrade: true
+packages:
+  - build-essential
+  - ca-certificates
+  - curl
+  - git
+  - jq
+  - python3-pip
+  - python3-venv
+  - ripgrep
+  - unzip
+  - xz-utils
+  - zip

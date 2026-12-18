@@ -1,0 +1,10 @@
+<!-- libvirt network for the dsh-vm VM. NAT to the internet, no DHCP and
+     no DNS service on the host side: the guest has a static address and
+     public resolvers, so it needs nothing from the host. -->
+<network>
+  <name>dsh-net</name>
+  <forward mode='nat'/>
+  <bridge name='virbr-dsh' stp='on' delay='0'/>
+  <dns enable='no'/>
+  <ip address='10.77.0.1' netmask='255.255.255.0'/>
+</network>

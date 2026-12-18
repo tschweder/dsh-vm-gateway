@@ -1,0 +1,105 @@
+# /etc/nginx/sites-available/dsh.example.com (step 2, after certbot)
+# DeepSeek Harness web UI. It runs in the KVM guest "dsh-vm" (10.77.0.10),
+# never on this host. The UI has no login of its own, so every request is
+# checked by dsh-auth (127.0.0.1:3440) first.
+
+map $http_upgrade $dsh_connection {
+    default upgrade;
+    ''      close;
+}
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name dsh.example.com;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    server_name dsh.example.com;
+
+    ssl_certificate /etc/letsencrypt/live/dsh.example.com/fullchain.pem;    # managed by Certbot
+    ssl_certificate_key /etc/letsencrypt/live/dsh.example.com/privkey.pem;  # managed by Certbot
+    include /etc/letsencrypt/options-ssl-nginx.conf;                            # managed by Certbot
+    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;                              # managed by Certbot
+
+    add_header X-Robots-Tag "noindex, nofollow" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "SAMEORIGIN" always;
+    add_header Referrer-Policy "no-referrer" always;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+
+    # File uploads to the harness. Set for the whole server, not only in
+    # "location /": the auth_request subrequest (/_auth/check) is checked
+    # against the upload's size too and fails with 413 under the 1m default.
+    client_max_body_size 200m;
+
+    # Login, password change and logout pages (dsh-auth on this host)
+    location /_auth/ {
+        proxy_pass http://127.0.0.1:3440;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        client_max_body_size 8k;
+    }
+
+    # Session check for auth_request; not reachable from outside
+    location = /_auth/check {
+        internal;
+        proxy_pass http://127.0.0.1:3440;
+        proxy_http_version 1.1;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+
+    # The harness mints its own browser cookie from a launch token that changes
+    # at every start. A helper inside the VM (:3081) does that exchange, so the
+    # token never leaves the VM. Reached via /_auth/gate, signed-in users only.
+    location = /_auth/dsh-session {
+        auth_request /_auth/check;
+        error_page 401 = /_auth/gate;
+        error_page 502 504 /_auth/unavailable;
+
+        proxy_pass http://10.77.0.10:3081;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+    }
+
+    # Entry page of the harness. A 401 from the harness here means "no harness
+    # cookie yet"; /_auth/gate sorts out which 401 it was.
+    location ~ ^/(index\.html)?$ {
+        auth_request /_auth/check;
+        error_page 401 = /_auth/gate;
+        error_page 502 504 /_auth/unavailable;
+        proxy_intercept_errors on;
+
+        proxy_pass http://10.77.0.10:3080;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
+    }
+
+    # Everything else goes to the harness in the VM, signed-in users only
+    location / {
+        auth_request /_auth/check;
+        error_page 401 = /_auth/gate;
+
+        proxy_pass http://10.77.0.10:3080;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $dsh_connection;
+        # Streaming answers and long agent runs
+        proxy_buffering off;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+    }
+}
